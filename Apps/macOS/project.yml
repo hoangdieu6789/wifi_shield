@@ -1,0 +1,57 @@
+name: WifiShield
+options:
+  bundleIdPrefix: io.github.hoangdieu6789
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+packages:
+  WifiShieldKit:
+    path: ../../Packages/WifiShieldKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  WifiShield:
+    type: application
+    platform: macOS
+    sources:
+      - WifiShield
+    dependencies:
+      - package: WifiShieldKit
+        product: WSCore
+      - package: WifiShieldKit
+        product: WSProbes
+      - package: WifiShieldKit
+        product: WSMacOS
+      - package: WifiShieldKit
+        product: WSAppCore
+    entitlements:
+      path: WifiShield/WifiShield.entitlements
+      properties:
+        # Developer ID build (see docs/architecture.md §2). Hardened runtime, no sandbox.
+        com.apple.security.personal-information.location: true
+    info:
+      path: WifiShield/Info.plist
+      properties:
+        CFBundleDisplayName: WifiShield
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSApplicationCategoryType: public.app-category.utilities
+        # Menu bar app: no Dock icon. Launching it again opens the Dashboard.
+        LSUIElement: true
+        NSLocationUsageDescription: WifiShield reads Wi-Fi network names to detect fake networks. Your location is never stored.
+        NSLocationWhenInUseUsageDescription: WifiShield reads Wi-Fi network names to detect fake networks. Your location is never stored.
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            captive.apple.com:
+              # The captive-portal check must use plain HTTP to detect interception.
+              NSExceptionAllowsInsecureHTTPLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.hoangdieu6789.WifiShield
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        GENERATE_INFOPLIST_FILE: NO
+        COMBINE_HIDPI_IMAGES: YES

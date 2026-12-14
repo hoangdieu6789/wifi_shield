@@ -138,7 +138,7 @@ public struct MenuModel: Sendable, Equatable {
         }
     }
 
-    static func actions(for alert: Alert) -> [MenuAction] {
+    public static func actions(for alert: Alert) -> [MenuAction] {
         var actions: [MenuAction] = []
         if alert.kind == .evilTwinSuspected {
             actions = [.openWiFiSettings, .iChangedMyRouter]

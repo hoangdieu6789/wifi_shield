@@ -3,21 +3,33 @@ WifiShield is to protect devices connected to Wi-Fi networks from data theft and
 
 ## Status
 
-Core detection library and a developer CLI (macOS). No menu bar app yet.
-Design and roadmap: [docs/architecture.md](docs/architecture.md).
+macOS menu bar app (MVP in progress), core detection library and a developer CLI.
+Design: [docs/architecture.md](docs/architecture.md), UI: [docs/ui-design.md](docs/ui-design.md).
 
 ## Development
 
-Requires Swift 6 (Xcode or Command Line Tools), macOS 14+.
+Requires Xcode 16+ (Swift 6), macOS 14+, and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+(`brew install xcodegen`).
 
 ```bash
-scripts/test.sh                       # run all tests (Swift Testing)
+scripts/test.sh                       # run all package tests (Swift Testing)
+scripts/run-mac-app.sh                # generate the Xcode project, build and launch the app
 
 cd Packages/WifiShieldKit
 swift run wifishield                  # one read-only detection pass on this Mac
 ```
 
+The Xcode project is generated from `Apps/macOS/project.yml` and is not committed;
+run `xcodegen generate` in `Apps/macOS` to open it in Xcode.
+
+Layout:
+
+- `Packages/WifiShieldKit` — all logic, test-first: `WSCore` (detectors, policy, trust),
+  `WSProbes`, `WSMacOS` (sensors), `WSAppCore` (monitor, menu model, copy, persistence).
+- `Apps/macOS` — thin SwiftUI/AppKit layer: menu bar menu, Dashboard, Settings, onboarding,
+  notifications, Location permission, OS event listening.
+
 The CLI cannot read SSID/BSSID because command-line tools do not get Location permission;
-the app bundle will request it.
+the app requests it during onboarding.
 
 Work test-first: write a failing test, watch it fail, then write the minimal code.
