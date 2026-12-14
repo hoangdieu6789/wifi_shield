@@ -42,6 +42,13 @@ public protocol TrustPersisting: Sendable {
 
 extension TrustStoreFile: TrustPersisting {}
 
+public struct KnownNetwork: Sendable, Equatable, Identifiable {
+    public var ssid: String
+    public var isTrusted: Bool
+    public var accessPointCount: Int
+    public var id: String { ssid }
+}
+
 // MARK: - Monitor
 
 /// Runs one detection pass per `refresh()` and publishes `state` for the UI.
@@ -115,11 +122,28 @@ public final class NetworkMonitor {
 
     // MARK: User actions
 
-    public func setTrusted(_ trusted: Bool) async {
-        guard let ssid = lastReading?.snapshot.connected?.ssid else { return }
+    /// Networks WifiShield has learned, sorted by name (Dashboard → Networks).
+    public var knownNetworks: [KnownNetwork] {
+        engine.trust.fingerprints.values
+            .map { KnownNetwork(ssid: $0.ssid, isTrusted: engine.trust.isTrusted($0.ssid), accessPointCount: $0.knownBSSIDs.count) }
+            .sorted { $0.ssid.localizedStandardCompare($1.ssid) == .orderedAscending }
+    }
+
+    public func setTrusted(_ trusted: Bool, ssid: String) async {
         engine.trust.setTrusted(trusted, ssid: ssid)
         persist()
         reassess()
+    }
+
+    public func forget(ssid: String) async {
+        engine.trust.forget(ssid: ssid)
+        persist()
+        reassess()
+    }
+
+    public func setTrusted(_ trusted: Bool) async {
+        guard let ssid = lastReading?.snapshot.connected?.ssid else { return }
+        await setTrusted(trusted, ssid: ssid)
     }
 
     /// "I Changed My Router": accept the current router as the legitimate one for this network.
@@ -143,26 +167,28 @@ public final class NetworkMonitor {
     private static let hiddenName = "(hidden)"
 
     /// Re-run policy on the last reading after a user decision, without new probes.
+    /// Never learns: a user decision (e.g. Forget) must not be undone by re-learning immediately.
     private func reassess() {
         guard let reading = lastReading else { return }
-        // `previousSnapshot` already equals this reading; compare against nothing new.
-        state = makeState(reading, phase: .ready, alerts: evaluate(reading, previous: nil))
+        state = makeState(reading, phase: .ready, alerts: evaluate(reading, previous: nil, learn: false))
     }
 
-    private func evaluate(_ reading: SensorReading, previous: NetworkSnapshot?) -> [Alert] {
+    private func evaluate(_ reading: SensorReading, previous: NetworkSnapshot?, learn: Bool = true) -> [Alert] {
         let input = DetectionInput(snapshot: reading.snapshot, previous: previous, captive: captive.state,
                                    canary: lastCanary, vpn: reading.vpn)
         var alerts: [Alert]
-        if reading.snapshot.connected != nil {
+        if reading.snapshot.connected != nil, learn {
             let before = engine.trust
             alerts = engine.process(input)
             if engine.trust != before { persist() }
         } else {
-            // Name hidden: evaluate with a placeholder identity on a throwaway copy, never learned.
+            // Throwaway copy: nothing is learned. With a hidden name, use a placeholder identity.
             var scratch = engine
-            var placeholder = input
-            placeholder.snapshot.connected = ConnectedNetwork(ssid: "", bssid: "", security: reading.security)
-            alerts = scratch.process(placeholder)
+            var scratchInput = input
+            if scratchInput.snapshot.connected == nil {
+                scratchInput.snapshot.connected = ConnectedNetwork(ssid: "", bssid: "", security: reading.security)
+            }
+            alerts = scratch.process(scratchInput)
         }
         let muted = mutedKinds[reading.snapshot.connected?.ssid ?? Self.hiddenName] ?? []
         alerts.removeAll { muted.contains($0.kind) }
