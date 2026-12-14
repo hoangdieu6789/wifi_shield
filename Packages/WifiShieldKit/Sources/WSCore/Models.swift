@@ -86,6 +86,7 @@ public enum FindingKind: String, Sendable, Codable {
     case securityDowngrade
     case gatewayMACChanged
     case arpSpoofSuspected
+    case dnsHijack
 }
 
 public enum FingerprintField: String, Sendable, Codable {
@@ -99,6 +100,7 @@ public enum FingerprintField: String, Sendable, Codable {
 public enum Evidence: Sendable, Equatable {
     case changed(field: FingerprintField, expected: String, observed: String)
     case securityDowngrade(ssid: String, expected: WiFiSecurity, observed: WiFiSecurity, bssid: String?)
+    case dnsCanaryResolved(addresses: [String])
 }
 
 /// A single piece of evidence produced by a detector. Alerts are derived from findings by the policy.
