@@ -1,0 +1,195 @@
+import Foundation
+import Observation
+import WSCore
+
+// MARK: - Dependencies (real implementations live in platform/probe modules)
+
+/// One read of the OS network state.
+public struct SensorReading: Sendable, Equatable {
+    /// `connected` is nil when the name is hidden (no Location permission) even if associated.
+    public var snapshot: NetworkSnapshot
+    /// Wi-Fi is on and associated with some network.
+    public var isAssociated: Bool
+    /// Security of the associated network (readable without Location).
+    public var security: WiFiSecurity
+    public var vpn: VPNState
+
+    public init(snapshot: NetworkSnapshot, isAssociated: Bool, security: WiFiSecurity, vpn: VPNState) {
+        self.snapshot = snapshot
+        self.isAssociated = isAssociated
+        self.security = security
+        self.vpn = vpn
+    }
+}
+
+public protocol NetworkSensor: Sendable {
+    func read() -> SensorReading
+}
+
+public protocol ProbeRunning: Sendable {
+    func captive() async -> CaptiveProbeResult
+    func dnsCanary() async -> DNSCanaryResult
+}
+
+public protocol AlertNotifying: Sendable {
+    func notify(_ copy: AlertCopy, alert: Alert) async
+}
+
+public protocol TrustPersisting: Sendable {
+    func load() -> TrustStore
+    func save(_ store: TrustStore) throws
+}
+
+extension TrustStoreFile: TrustPersisting {}
+
+// MARK: - Monitor
+
+/// Runs one detection pass per `refresh()` and publishes `state` for the UI.
+/// Read-only towards the system: it never changes Wi-Fi, VPN or routing.
+@MainActor
+@Observable
+public final class NetworkMonitor {
+    public private(set) var state: MonitorState = .initial
+    /// When false, no captive/DNS probes are sent (Settings → "Run network probes").
+    public var probesEnabled = true
+
+    private let sensor: NetworkSensor
+    private let probes: ProbeRunning
+    private let notifier: AlertNotifying
+    private let storage: TrustPersisting
+    private let clock: @Sendable () -> Date
+
+    private var engine: DetectionEngine
+    private var throttler = NotificationThrottler()
+    private var captive = CaptivePortalStateMachine()
+    private var mutedKinds: [String: Set<FindingKind>] = [:]
+
+    private var networkKey: String?
+    private var lastReading: SensorReading?
+    private var previousSnapshot: NetworkSnapshot?
+    private var lastCanary: DNSCanaryResult?
+
+    public init(sensor: NetworkSensor, probes: ProbeRunning, notifier: AlertNotifying, storage: TrustPersisting,
+                clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.sensor = sensor
+        self.probes = probes
+        self.notifier = notifier
+        self.storage = storage
+        self.clock = clock
+        self.engine = DetectionEngine(trust: storage.load())
+    }
+
+    public func refresh() async {
+        let reading = sensor.read()
+        guard reading.isAssociated else {
+            state = MonitorState(phase: .notConnected, ssid: nil, security: .unknown, routerIP: nil, vpn: reading.vpn,
+                                 alerts: [], isTrusted: false, lastChecked: clock())
+            networkKey = nil
+            previousSnapshot = nil
+            lastReading = nil
+            return
+        }
+
+        let key = Self.key(for: reading)
+        let changed = key != networkKey
+        if changed {
+            networkKey = key
+            previousSnapshot = nil
+            lastCanary = nil
+            captive = CaptivePortalStateMachine()
+            captive.handle(.joinedNetwork)
+        }
+        state = makeState(reading, phase: .checking, alerts: changed ? [] : state.alerts)
+
+        if probesEnabled {
+            captive.handle(.probe(await probes.captive()))
+            lastCanary = await probes.dnsCanary()
+        }
+
+        lastReading = reading
+        let alerts = evaluate(reading, previous: previousSnapshot)
+        previousSnapshot = reading.snapshot
+        state = makeState(reading, phase: .ready, alerts: alerts)
+        await notify(alerts, ssid: reading.snapshot.connected?.ssid)
+    }
+
+    // MARK: User actions
+
+    public func setTrusted(_ trusted: Bool) async {
+        guard let ssid = lastReading?.snapshot.connected?.ssid else { return }
+        engine.trust.setTrusted(trusted, ssid: ssid)
+        persist()
+        reassess()
+    }
+
+    /// "I Changed My Router": accept the current router as the legitimate one for this network.
+    public func acceptRouterChange() async {
+        guard let reading = lastReading, reading.snapshot.connected != nil else { return }
+        engine.trust.relearn(from: reading.snapshot)
+        persist()
+        reassess()
+    }
+
+    /// "Don't Warn Me on This Network" for one kind of alert.
+    public func mute(_ kind: FindingKind) async {
+        let ssid = lastReading?.snapshot.connected?.ssid ?? Self.hiddenName
+        mutedKinds[ssid, default: []].insert(kind)
+        throttler.mute(kind, ssid: ssid)
+        reassess()
+    }
+
+    // MARK: Internals
+
+    private static let hiddenName = "(hidden)"
+
+    /// Re-run policy on the last reading after a user decision, without new probes.
+    private func reassess() {
+        guard let reading = lastReading else { return }
+        // `previousSnapshot` already equals this reading; compare against nothing new.
+        state = makeState(reading, phase: .ready, alerts: evaluate(reading, previous: nil))
+    }
+
+    private func evaluate(_ reading: SensorReading, previous: NetworkSnapshot?) -> [Alert] {
+        let input = DetectionInput(snapshot: reading.snapshot, previous: previous, captive: captive.state,
+                                   canary: lastCanary, vpn: reading.vpn)
+        var alerts: [Alert]
+        if reading.snapshot.connected != nil {
+            let before = engine.trust
+            alerts = engine.process(input)
+            if engine.trust != before { persist() }
+        } else {
+            // Name hidden: evaluate with a placeholder identity on a throwaway copy, never learned.
+            var scratch = engine
+            var placeholder = input
+            placeholder.snapshot.connected = ConnectedNetwork(ssid: "", bssid: "", security: reading.security)
+            alerts = scratch.process(placeholder)
+        }
+        let muted = mutedKinds[reading.snapshot.connected?.ssid ?? Self.hiddenName] ?? []
+        alerts.removeAll { muted.contains($0.kind) }
+        return alerts
+    }
+
+    private func notify(_ alerts: [Alert], ssid: String?) async {
+        let now = clock()
+        for alert in alerts where throttler.shouldNotify(alert, ssid: ssid ?? Self.hiddenName, now: now) {
+            await notifier.notify(AlertCopy.make(for: alert, ssid: ssid), alert: alert)
+        }
+    }
+
+    private func persist() {
+        try? storage.save(engine.trust)
+    }
+
+    private func makeState(_ reading: SensorReading, phase: MonitorPhase, alerts: [Alert]) -> MonitorState {
+        let ssid = reading.snapshot.connected?.ssid
+        return MonitorState(phase: phase, ssid: ssid, security: reading.security, routerIP: reading.snapshot.gateway?.ip,
+                            vpn: reading.vpn, alerts: alerts, isTrusted: ssid.map(engine.trust.isTrusted) ?? false,
+                            lastChecked: phase == .ready ? clock() : state.lastChecked)
+    }
+
+    /// Identity of "the same network": name + access point, or router + subnet when the name is hidden.
+    private static func key(for reading: SensorReading) -> String {
+        if let network = reading.snapshot.connected { return "\(network.ssid)|\(network.bssid)" }
+        return "hidden|\(reading.snapshot.gateway?.ip ?? "-")|\(reading.snapshot.subnet ?? "-")"
+    }
+}
