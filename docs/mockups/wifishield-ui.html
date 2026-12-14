@@ -155,6 +155,28 @@ button { font: inherit; color: inherit; }
 .notif .acts .btn { flex: 1; }
 .note { color: var(--ink-2); font-size: 12px; max-width: 60ch; }
 
+
+/* native menu look */
+.popover { width: 330px; background: none; box-shadow: none; overflow: visible; border-radius: 0; }
+.menu { list-style: none; margin: 0; padding: 5px; background: var(--popover); border-radius: 10px; box-shadow: var(--shadow); backdrop-filter: blur(20px); }
+.menu li { position: relative; }
+.mi { display: grid; grid-template-columns: 14px 18px 1fr auto; align-items: center; gap: 4px; width: 100%; border: 0; background: none; text-align: left;
+  padding: 3px 8px; border-radius: 5px; font-size: 13px; cursor: default; min-height: 22px; }
+.mi .sym svg { width: 15px; height: 15px; display: block; }
+.mi .tx { white-space: nowrap; }
+.mi .ck { font-size: 12px; } .mi .key { color: var(--ink-2); font-size: 12px; padding-left: 16px; }
+.mi:not([aria-disabled="true"]):hover, .mi:not([aria-disabled="true"]):focus-visible, li:focus-within > .mi[aria-haspopup] { background: var(--accent); color: #fff; outline: none; }
+.mi:not([aria-disabled="true"]):hover .key, li:focus-within > .mi[aria-haspopup] .key { color: #fff; }
+.mi[aria-disabled="true"] { color: var(--ink-2); }
+.sepi { height: 1px; background: var(--line); margin: 5px 8px; }
+.head { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 6px 8px 6px; align-items: center; }
+.head .sym svg { width: 26px; height: 26px; color: var(--ink); }
+.head .ht { font-weight: 600; } .head .hs { color: var(--ink-2); font-size: 12px; }
+.submenu { display: none; position: absolute; left: calc(100% - 4px); top: -5px; width: max-content; min-width: 220px; list-style: none; margin: 0; padding: 5px; z-index: 3;
+  background: var(--popover); border-radius: 10px; box-shadow: var(--shadow); }
+li:hover > .submenu, li:focus-within > .submenu { display: block; }
+@media (max-width: 900px) { .submenu { position: static; width: auto; box-shadow: none; padding-left: 26px; } }
+
 /* tweaks */
 .tweaks { position: fixed; right: 16px; bottom: 16px; z-index: 10; background: var(--window); box-shadow: var(--shadow); border-radius: 10px; padding: 10px 12px; width: 280px; font-size: 12px; }
 .tweaks summary { cursor: pointer; font-weight: 600; }
@@ -173,7 +195,7 @@ button { font: inherit; color: inherit; }
 
 <main class="stage">
   <section aria-labelledby="popLabel">
-    <p class="label" id="popLabel">Menu bar popover</p>
+    <p class="label" id="popLabel">Menu bar menu (hover alerts for actions)</p>
     <div class="popover" id="popover"></div>
   </section>
 
@@ -233,7 +255,7 @@ button { font: inherit; color: inherit; }
     danger: { name: "HomeNet", trusted: true, security: "WPA2 Personal", router: "10.0.0.1", subnet: "10.0.0.0/24", dns: "10.0.0.53", ap: "de:ad:be:ef:00:01", internet: "Online",
       alerts: [{ kind: "evilTwinSuspected", sev: "danger", title: "Possible fake Wi-Fi",
         text: "This “HomeNet” uses a different router than usual (10.0.0.1 instead of 192.168.1.1). Don't enter passwords. Disconnect now.",
-        action: "Open Wi-Fi Settings", second: "It's my new router",
+        action: "Open Wi-Fi Settings", second: "I Changed My Router",
         vpnText: "This “HomeNet” uses a different router than usual. Your VPN protects traffic, but disconnect if you didn't change your router." }] },
     limited: { name: null, trusted: false, security: "WPA2 Personal", router: "192.168.1.1", subnet: "192.168.1.0/24", dns: "8.8.8.8, 8.8.4.4", ap: null, internet: "Online", alerts: [] },
     checking: { name: "Hotel Guest", trusted: false, security: "WPA2 Personal", router: "172.20.0.1", subnet: "172.20.0.0/16", dns: "172.20.0.1", ap: "60:22:32:aa:01:9c", internet: "Checking…", alerts: [] },
@@ -269,51 +291,45 @@ button { font: inherit; color: inherit; }
   };
   const statusName = { safe: "safe", caution: "caution", danger: "danger", limited: "limited", checking: "checking", off: "off" };
 
-  // ---------- popover ----------
+  // ---------- menu (native NSMenu look) ----------
+  const headers = { safe: "This Network Looks Safe", caution: "Be Careful on This Network", danger: "This Network May Be Under Attack",
+    limited: "Some Checks Are Off", checking: "Checking This Network…", off: "Not Connected to Wi-Fi" };
+  const short = { openNetwork: "Open Network — Turn On Your VPN", evilTwinSuspected: "Possible Fake Wi-Fi — Disconnect Now" };
+  const shortVpn = { openNetwork: "Open Network — Your VPN Protects You", evilTwinSuspected: "Possible Fake Wi-Fi — Check Your Router" };
+  function item(label, { key = "", disabled = false, check = false, sym = "", sub = null, act = "" } = {}) {
+    return `<li role="none"><button role="menuitem" class="mi" ${disabled ? 'aria-disabled="true"' : ""} ${act ? `data-act="${act}"` : ""} ${sub ? 'aria-haspopup="true"' : ""}>
+      <span class="ck">${check ? "✓" : ""}</span><span class="sym">${sym}</span><span class="tx">${label}</span><span class="key">${sub ? "›" : key}</span></button>
+      ${sub ? `<ul class="submenu" role="menu">${sub}</ul>` : ""}</li>`;
+  }
+  const sep = '<li role="separator" class="sepi"></li>';
   function renderPopover(m) {
     const s = m.status;
-    const sub = s === "checking" ? `<span class="spinner" aria-hidden="true"></span> Testing captive portal and DNS`
-      : s === "off" ? "Turn on Wi-Fi to start checking."
-      : s === "limited" ? `Allow Location so WifiShield can read network names. <button class="linkbtn" data-act="fix">Fix…</button>`
-      : `Checked 2 min ago · <button class="linkbtn">Check now</button>`;
-    let html = `<div class="section verdict fade">
-        <span class="${sevClass[s]}">${icon[s]}</span>
-        <div><h1>${verdicts[s]}</h1><div class="meta">${sub}</div></div>
-      </div>`;
+    const sub = s === "checking" ? '<span class="spinner" aria-hidden="true"></span> Testing login page and DNS'
+      : s === "off" ? "Turn on Wi-Fi to start checking" : s === "limited" ? "Network names are hidden by macOS" : "Checked 2 min ago";
+    let html = `<li role="none" class="head"><span class="sym">${icon[s]}</span><div><div class="ht">${headers[s]}</div><div class="hs">${sub}</div></div></li>${sep}`;
     if (s !== "off") {
-      const name = m.name ? `<strong>${m.name}</strong>` : `<strong class="s-muted">Name hidden</strong>`;
-      const badge = m.name ? `<span class="badge">${m.trusted ? "Trusted" : "Not trusted"}</span>` : "";
-      html += `<div class="section">
-        <div class="netname">${name}${badge}</div>
-        <div class="kv">
-          <span>Security</span><b>${m.security}</b>
-          <span>Router</span><b class="mono">${m.router}</b>
-          <span>VPN</span><b>${st.vpn ? "On (all traffic)" : "Off"}</b>
-          <span>Internet</span><b>${m.internet}</b>
-        </div></div>`;
+      html += item(`${m.name || "Name Hidden"} · ${m.security}`, { disabled: true });
+      html += item(`Router ${m.router} · VPN ${st.vpn ? "On" : "Off"}`, { disabled: true });
+      html += sep;
     }
+    if (s === "limited") html += item("Allow Location Access…", { act: "fix" }) + sep;
+    if (s === "off") html += item("Open Wi-Fi Settings…") + sep;
     if (m.alerts.length) {
-      html += `<div class="section" aria-label="Alerts">` + m.alerts.map(a => `
-        <div class="alert">
-          <span class="${sevClass[a.sev]}">${icon[a.sev === "info" ? "info" : a.sev]}</span>
-          <div><h2>${a.title} <span class="sr">— ${a.sev}</span></h2><p>${a.text}</p>
-            <div class="row">${a.action ? `<button class="btn ${a.sev === "danger" ? "primary" : ""}">${a.action}</button>` : ""}
-              ${a.second ? `<button class="btn">${a.second}</button>` : ""}
-              <button class="linkbtn" data-act="details">Details ›</button></div></div>
-        </div>`).join("") + `</div>`;
+      html += m.alerts.map(al => {
+        const symKey = al.sev === "info" ? "info" : al.sev;
+        const subItems = (al.kind === "evilTwinSuspected"
+            ? item("Open Wi-Fi Settings…") + item("I Changed My Router") : item("Open VPN Settings…"))
+          + item("Show Details…", { act: "details" }) + item("Don't Warn Me on This Network");
+        return item((st.vpn ? shortVpn : short)[al.kind] + ` <span class="sr">(${al.sev})</span>`, { sym: icon[symKey], sub: subItems });
+      }).join("") + sep;
     }
-    if (m.name) {
-      const blocked = m.status === "danger";
-      html += `<div class="section">
-        <div class="toggle-row"><span id="trustLbl">Trust this network</span>
-          <button class="switch" role="switch" aria-labelledby="trustLbl" aria-checked="${m.trusted}" ${blocked ? "disabled aria-describedby=\"trustHelp\"" : ""} data-act="trust"></button></div>
-        ${blocked ? `<div class="help" id="trustHelp">Unavailable while this network looks dangerous.</div>` : `<div class="help">Trusted networks don't warn about being open.</div>`}
-      </div>`;
-    }
-    html += `<div class="section footer">
-        <button class="btn" data-act="dash">Dashboard…</button><button class="btn">Settings…</button><button class="btn">Quit</button>
-      </div>`;
-    document.getElementById("popover").innerHTML = html;
+    const blocked = m.status === "danger";
+    html += item("Trust This Network", { check: !!m.trusted && !!m.name, disabled: !m.name || blocked, act: "trust" });
+    html += item("Check Now", { key: "⌘R", disabled: s === "off" || s === "checking" });
+    html += sep + item("Open Dashboard…", { key: "⌘D", act: "dash" }) + item("Settings…", { key: "⌘," });
+    html += sep + item("Quit WifiShield", { key: "⌘Q" });
+    document.getElementById("popover").innerHTML = `<ul class="menu fade" role="menu" aria-label="WifiShield">${html}</ul>
+      ${blocked ? '<p class="note" style="margin:10px 4px 0">“Trust This Network” is disabled while the network looks dangerous.</p>' : ""}`;
     const mb = document.getElementById("mbIcon");
     mb.innerHTML = icon[s];
     mb.setAttribute("aria-label", `WifiShield, ${statusName[s]}`);
@@ -385,14 +401,14 @@ button { font: inherit; color: inherit; }
     { h: "Allow Location to read network names", p: ["macOS hides Wi-Fi network names unless an app has Location access.", "WifiShield uses it only to read network names. Your location is never stored."],
       primary: "Allow Location…", skip: "Not now" },
     { h: "Only important alerts", p: ["WifiShield notifies you only when a network looks dangerous. Safe networks stay silent."], primary: "Allow Notifications…", skip: "Not now" },
-    { h: "You're set", p: ["WifiShield lives in the menu bar. Click the shield to see how your current network looks."], primary: "Done", login: true },
+    { h: "You're set", p: ["WifiShield lives in the menu bar. Click the shield to see how your current network looks.", "If the icon is hidden, open WifiShield from Spotlight to see the Dashboard."], primary: "Done", login: true },
   ];
   function renderOnboarding() {
     const s = steps[st.step];
     return `<div class="window fade" style="max-width:560px"><div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="t">Welcome to WifiShield</div></div>
       <div class="onb"><div class="dots" aria-label="Step ${st.step + 1} of ${steps.length}">${steps.map((_, i) => `<i class="${i <= st.step ? "on" : ""}"></i>`).join("")}</div>
       <div><h2>${s.h}</h2>${s.p.map(t => `<p>${t}</p>`).join("")}${s.promise ? `<div class="promise">${s.promise}</div>` : ""}
-        ${s.login ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" checked> Launch WifiShield at login</label>` : ""}</div>
+        ${s.login ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" checked> Launch WifiShield at login</label><label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" checked> Show WifiShield in the menu bar</label>` : ""}</div>
       <div class="actions"><button class="btn" data-onb="back" ${st.step === 0 ? "disabled" : ""}>Back</button>
         <div class="row">${s.skip ? `<button class="btn" data-onb="next">${s.skip}</button>` : ""}<button class="btn primary" data-onb="next">${s.primary}</button></div></div>
       </div></div>`;
@@ -404,7 +420,7 @@ button { font: inherit; color: inherit; }
       <div class="notif" role="img" aria-label="Notification sample">
         <div class="appicon s-danger">${icon.danger}</div>
         <div><h3>Possible fake Wi-Fi: “HomeNet”</h3><p>This “HomeNet” uses a different router than usual. Don't enter passwords.</p></div>
-        <div class="acts"><button class="btn">Open Wi-Fi Settings</button><button class="btn">It's my new router</button></div>
+        <div class="acts"><button class="btn">Open Wi-Fi Settings</button><button class="btn">I Changed My Router</button></div>
       </div>
       <p class="note">Only <b>danger</b> alerts notify, at most once per network and alert type every 30 minutes. With a full-tunnel VPN on, this alert drops to caution and no notification is sent.</p>
     </div>`;
