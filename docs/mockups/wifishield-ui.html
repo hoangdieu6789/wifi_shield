@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WifiShield — macOS UI mockup</title>
+<style>
+/* Mockup of a native macOS app: platform font and system-like semantic colors on purpose. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --desk: #e7e9ee;
+  --menubar: rgba(246, 246, 248, .86);
+  --window: #ffffff;
+  --sidebar: #f2f2f5;
+  --popover: rgba(250, 250, 252, .97);
+  --ink: #1d1d1f;
+  --ink-2: #5f6066;          /* secondary text, 6.2:1 on white */
+  --line: rgba(0, 0, 0, .12);
+  --fill: rgba(0, 0, 0, .05);
+  --accent: #0a64d6;
+  --green: #1a7f37;
+  --orange: #b45309;         /* darker than system orange so text passes 4.5:1 */
+  --red: #c4271d;
+  --shadow: 0 12px 40px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .18);
+  --r: 10px;
+}
+[data-theme="dark"] {
+  --desk: #1b1c20;
+  --menubar: rgba(40, 40, 44, .86);
+  --window: #232326;
+  --sidebar: #2b2b2f;
+  --popover: rgba(44, 44, 48, .97);
+  --ink: #f2f2f4;
+  --ink-2: #a9aab1;
+  --line: rgba(255, 255, 255, .14);
+  --fill: rgba(255, 255, 255, .07);
+  --accent: #4c9bff;
+  --green: #4ad26b;
+  --orange: #ffb340;
+  --red: #ff6b5f;
+  --shadow: 0 12px 40px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .16);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 13px/1.45 var(--font); color: var(--ink); background: var(--desk); min-height: 100vh; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fade { animation: fade .15s ease-out; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+}
+
+/* fake menu bar */
+.menubar { position: sticky; top: 0; z-index: 5; height: 28px; display: flex; align-items: center; justify-content: flex-end;
+  gap: 14px; padding: 0 14px; background: var(--menubar); backdrop-filter: blur(20px); border-bottom: .5px solid var(--line); font-size: 13px; }
+.menubar .left { margin-right: auto; font-weight: 600; }
+.mb-icon { display: grid; place-items: center; width: 30px; height: 22px; border-radius: 5px; border: 0; background: var(--fill); cursor: pointer; }
+.mb-icon svg { width: 17px; height: 17px; color: var(--ink); }
+
+/* stage */
+.stage { display: grid; grid-template-columns: 340px 1fr; gap: 28px; padding: 18px 28px 40px; align-items: start; max-width: 1280px; margin: 0 auto; }
+@media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
+.label { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 8px; }
+
+/* popover */
+.popover { width: 340px; background: var(--popover); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.section { padding: 14px 16px; }
+.section + .section { border-top: .5px solid var(--line); }
+.verdict { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
+.verdict svg { width: 32px; height: 32px; }
+.verdict h1 { font-size: 15px; line-height: 1.3; margin: 2px 0 2px; font-weight: 600; }
+.meta { color: var(--ink-2); font-size: 12px; }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; }
+.netname { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.netname strong { font-size: 14px; }
+.badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--fill); color: var(--ink-2); white-space: nowrap; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin-top: 6px; color: var(--ink-2); font-size: 12px; }
+.kv b { font-weight: 500; color: var(--ink); }
+.mono { font-family: var(--mono); font-size: 11.5px; }
+
+.alert { display: grid; grid-template-columns: 18px 1fr; gap: 8px; }
+.alert + .alert { margin-top: 12px; padding-top: 12px; border-top: .5px solid var(--line); }
+.alert svg { width: 17px; height: 17px; margin-top: 1px; }
+.alert h2 { font-size: 13px; margin: 0; font-weight: 600; }
+.alert p { margin: 2px 0 8px; color: var(--ink-2); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.btn { white-space: nowrap; border: .5px solid var(--line); background: var(--window); border-radius: 6px; padding: 3px 10px; min-height: 24px; cursor: pointer; box-shadow: 0 .5px 1px rgba(0,0,0,.08); }
+.btn.primary { background: #0a64d6; color: #fff; border-color: transparent; } /* 5.6:1 in both themes */
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+.toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.switch { position: relative; width: 32px; height: 19px; border-radius: 99px; border: 0; background: var(--line); cursor: pointer; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: left .15s; }
+.switch[aria-checked="true"] { background: var(--green); }
+.switch[aria-checked="true"]::after { left: 15px; }
+.switch[disabled] { opacity: .45; cursor: not-allowed; }
+.help { font-size: 11.5px; color: var(--ink-2); margin-top: 4px; }
+.footer { display: flex; gap: 6px; }
+.footer .btn { flex: 1; }
+
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--ink-2); display: inline-block; vertical-align: -2px; }
+@media (prefers-reduced-motion: no-preference) { .spinner { animation: spin .9s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } } }
+
+/* status colors: always paired with a symbol and text */
+.s-safe { color: var(--green); } .s-caution { color: var(--orange); } .s-danger { color: var(--red); }
+.s-muted { color: var(--ink-2); }
+
+/* right side */
+.tabs { display: flex; gap: 4px; margin-bottom: 12px; padding: 3px; background: var(--fill); border-radius: 8px; width: max-content; }
+.tabs button { border: 0; background: none; padding: 4px 12px; border-radius: 6px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--window); box-shadow: 0 .5px 2px rgba(0,0,0,.15); font-weight: 600; }
+
+.window { background: var(--window); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.titlebar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: .5px solid var(--line); }
+.lights { display: flex; gap: 7px; } .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); display: block; }
+.titlebar .t { flex: 1; text-align: center; font-weight: 600; font-size: 12.5px; margin-right: 52px; }
+
+/* dashboard */
+.dash { display: grid; grid-template-columns: 190px 1fr; min-height: 470px; }
+.side { background: var(--sidebar); padding: 10px 8px; border-right: .5px solid var(--line); }
+.side button { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.side button[aria-current="page"] { background: var(--fill); font-weight: 600; }
+.side svg { width: 15px; height: 15px; color: var(--ink-2); }
+.main { padding: 20px 24px; overflow: auto; }
+.main h2 { margin: 0 0 2px; font-size: 18px; }
+.table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+.table th { text-align: left; font-size: 11px; color: var(--ink-2); font-weight: 600; padding: 6px 8px; border-bottom: .5px solid var(--line); }
+.table td { padding: 7px 8px; border-bottom: .5px solid var(--line); vertical-align: top; }
+.checks { margin-top: 18px; }
+.check { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 8px 0; border-bottom: .5px solid var(--line); align-items: start; }
+.check svg { width: 16px; height: 16px; margin-top: 1px; }
+.check .why { color: var(--ink-2); margin-top: 1px; }
+.check .res { font-size: 12px; color: var(--ink-2); font-weight: 400; }
+.split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; }
+@media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
+.empty { padding: 40px 0; text-align: center; color: var(--ink-2); }
+
+/* onboarding */
+.onb { padding: 32px 40px 24px; min-height: 380px; display: grid; grid-template-rows: auto 1fr auto; max-width: 560px; }
+.dots { display: flex; gap: 6px; margin-bottom: 22px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--accent); }
+.onb h2 { font-size: 22px; margin: 0 0 10px; letter-spacing: -.01em; }
+.onb p { font-size: 14px; color: var(--ink-2); max-width: 44ch; margin: 0 0 10px; }
+.onb .promise { margin-top: 14px; padding: 12px 14px; background: var(--fill); border-radius: 8px; color: var(--ink); font-size: 13px; max-width: 46ch; }
+.onb .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
+
+/* notification */
+.notif { width: 360px; background: var(--popover); border-radius: 14px; box-shadow: var(--shadow); padding: 12px 14px; display: grid; grid-template-columns: 34px 1fr; gap: 10px; }
+.notif .appicon { width: 34px; height: 34px; border-radius: 8px; background: var(--fill); display: grid; place-items: center; }
+.notif .appicon svg { width: 22px; height: 22px; }
+.notif h3 { margin: 0; font-size: 13px; }
+.notif p { margin: 2px 0 0; color: var(--ink-2); }
+.notif .acts { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 6px; }
+.notif .acts .btn { flex: 1; }
+.note { color: var(--ink-2); font-size: 12px; max-width: 60ch; }
+
+/* tweaks */
+.tweaks { position: fixed; right: 16px; bottom: 16px; z-index: 10; background: var(--window); box-shadow: var(--shadow); border-radius: 10px; padding: 10px 12px; width: 280px; font-size: 12px; }
+.tweaks summary { cursor: pointer; font-weight: 600; }
+.tweaks label { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
+.tweaks select { font: inherit; max-width: 170px; }
+</style>
+</head>
+<body>
+
+<div class="menubar" role="presentation">
+  <span class="left">WifiShield mockup</span>
+  <span class="meta">Mon 14 Dec</span>
+  <button class="mb-icon" id="mbIcon" aria-label="WifiShield"></button>
+  <span>9:41</span>
+</div>
+
+<main class="stage">
+  <section aria-labelledby="popLabel">
+    <p class="label" id="popLabel">Menu bar popover</p>
+    <div class="popover" id="popover"></div>
+  </section>
+
+  <section aria-labelledby="otherLabel">
+    <p class="label" id="otherLabel">Other surfaces</p>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="dashboard" aria-selected="true">Dashboard</button>
+      <button role="tab" data-tab="onboarding" aria-selected="false">Onboarding</button>
+      <button role="tab" data-tab="notification" aria-selected="false">Notification</button>
+    </div>
+    <div id="panel"></div>
+  </section>
+</main>
+
+<details class="tweaks" open>
+  <summary>Tweaks</summary>
+  <label>Network state
+    <select id="tState">
+      <option value="safe">Safe — HomeNet</option>
+      <option value="caution">Caution — open café Wi-Fi</option>
+      <option value="danger">Danger — fake HomeNet</option>
+      <option value="limited">Limited — no Location</option>
+      <option value="checking">Checking</option>
+      <option value="off">Off — no Wi-Fi</option>
+    </select>
+  </label>
+  <label>Full-tunnel VPN <input type="checkbox" id="tVpn"></label>
+  <label>Dark mode <input type="checkbox" id="tDark"></label>
+</details>
+
+<script>
+(() => {
+  // ---------- icons (SF Symbol stand-ins) ----------
+  const SHIELD = '<path d="M12 2.6 4.6 5.4v6.1c0 4.5 3.1 8.5 7.4 9.9 4.3-1.4 7.4-5.4 7.4-9.9V5.4L12 2.6z"';
+  const icon = {
+    safe:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SHIELD}/><path d="m8.6 12.1 2.3 2.3 4.6-4.9"/></svg>`,
+    caution: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SHIELD}/><path d="M12 7.6v5.2"/><circle cx="12" cy="15.9" r=".6" fill="currentColor"/></svg>`,
+    danger:  `<svg viewBox="0 0 24 24" aria-hidden="true">${SHIELD} fill="currentColor"/><path d="m9.4 9.4 5.2 5.2m0-5.2-5.2 5.2" stroke="var(--popover)" stroke-width="1.9" stroke-linecap="round"/></svg>`,
+    limited: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">${SHIELD}/><path d="M12 2.6v18.8c-4.3-1.4-7.4-5.4-7.4-9.9V5.4z" fill="currentColor" stroke="none"/></svg>`,
+    checking:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">${SHIELD}/></svg>`,
+    off:     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SHIELD}/><path d="M4 3.5 20 20.5"/></svg>`,
+    info:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></svg>`,
+    na:      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M8 12h8"/></svg>`,
+    wifi:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3.5 9a12 12 0 0 1 17 0M6.5 12.2a7.6 7.6 0 0 1 11 0M9.5 15.3a3.3 3.3 0 0 1 5 0"/><circle cx="12" cy="18.4" r=".9" fill="currentColor"/></svg>`,
+    bell:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5h4" stroke-linecap="round"/></svg>`,
+    list:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8.5 7h11M8.5 12h11M8.5 17h11"/><circle cx="4.8" cy="7" r=".9" fill="currentColor"/><circle cx="4.8" cy="12" r=".9" fill="currentColor"/><circle cx="4.8" cy="17" r=".9" fill="currentColor"/></svg>`,
+  };
+  const sevClass = { safe: "s-safe", info: "s-muted", caution: "s-caution", danger: "s-danger", limited: "s-muted", checking: "s-muted", off: "s-muted" };
+
+  // ---------- sample data (mirrors AlertPolicy rules) ----------
+  const base = {
+    safe: { name: "HomeNet", trusted: true, security: "WPA2 Personal", router: "192.168.1.1", subnet: "192.168.1.0/24", dns: "8.8.8.8, 8.8.4.4", ap: "aa:bb:cc:00:00:01", internet: "Online", alerts: [] },
+    caution: { name: "Café Free WiFi", trusted: false, security: "Open (no password)", router: "10.10.0.1", subnet: "10.10.0.0/22", dns: "10.10.0.1", ap: "3c:84:6a:11:20:7f", internet: "Online",
+      alerts: [{ kind: "openNetwork", sev: "caution", title: "Open network",
+        text: "People nearby can see traffic that isn't encrypted. Turn on your VPN.", action: "Open VPN Settings",
+        vpnText: "Your VPN protects your traffic on this network." }] },
+    danger: { name: "HomeNet", trusted: true, security: "WPA2 Personal", router: "10.0.0.1", subnet: "10.0.0.0/24", dns: "10.0.0.53", ap: "de:ad:be:ef:00:01", internet: "Online",
+      alerts: [{ kind: "evilTwinSuspected", sev: "danger", title: "Possible fake Wi-Fi",
+        text: "This “HomeNet” uses a different router than usual (10.0.0.1 instead of 192.168.1.1). Don't enter passwords. Disconnect now.",
+        action: "Open Wi-Fi Settings", second: "It's my new router",
+        vpnText: "This “HomeNet” uses a different router than usual. Your VPN protects traffic, but disconnect if you didn't change your router." }] },
+    limited: { name: null, trusted: false, security: "WPA2 Personal", router: "192.168.1.1", subnet: "192.168.1.0/24", dns: "8.8.8.8, 8.8.4.4", ap: null, internet: "Online", alerts: [] },
+    checking: { name: "Hotel Guest", trusted: false, security: "WPA2 Personal", router: "172.20.0.1", subnet: "172.20.0.0/16", dns: "172.20.0.1", ap: "60:22:32:aa:01:9c", internet: "Checking…", alerts: [] },
+    off: { name: null, alerts: [] },
+  };
+  const lower = s => ({ danger: "caution", caution: "info", info: "info" }[s] || s);
+
+  const st = JSON.parse(localStorage.getItem("wsMock") || "null") || { state: "safe", vpn: false, dark: false, tab: "dashboard", step: 0, page: "network", trusted: {} };
+  const save = () => localStorage.setItem("wsMock", JSON.stringify(st));
+
+  function model() {
+    const m = structuredClone(base[st.state]);
+    if (m.name && st.trusted[st.state] !== undefined) m.trusted = st.trusted[st.state];
+    m.alerts = m.alerts.map(a => st.vpn ? { ...a, sev: lower(a.sev), text: a.vpnText || a.text, action: a.sev === "caution" ? null : a.action } : a);
+    const order = { danger: 3, caution: 2, info: 1 };
+    m.alerts.sort((a, b) => order[b.sev] - order[a.sev]);
+    let status = st.state;
+    if (["safe", "caution", "danger"].includes(st.state)) {
+      const top = m.alerts[0]?.sev;
+      status = top === "danger" ? "danger" : top === "caution" ? "caution" : "safe";
+    }
+    m.status = status;
+    return m;
+  }
+
+  const verdicts = {
+    safe: "This network looks safe.",
+    caution: "Be careful on this network.",
+    danger: "This network may be under attack.",
+    limited: "Some checks are off.",
+    checking: "Checking this network…",
+    off: "Not connected to Wi-Fi.",
+  };
+  const statusName = { safe: "safe", caution: "caution", danger: "danger", limited: "limited", checking: "checking", off: "off" };
+
+  // ---------- popover ----------
+  function renderPopover(m) {
+    const s = m.status;
+    const sub = s === "checking" ? `<span class="spinner" aria-hidden="true"></span> Testing captive portal and DNS`
+      : s === "off" ? "Turn on Wi-Fi to start checking."
+      : s === "limited" ? `Allow Location so WifiShield can read network names. <button class="linkbtn" data-act="fix">Fix…</button>`
+      : `Checked 2 min ago · <button class="linkbtn">Check now</button>`;
+    let html = `<div class="section verdict fade">
+        <span class="${sevClass[s]}">${icon[s]}</span>
+        <div><h1>${verdicts[s]}</h1><div class="meta">${sub}</div></div>
+      </div>`;
+    if (s !== "off") {
+      const name = m.name ? `<strong>${m.name}</strong>` : `<strong class="s-muted">Name hidden</strong>`;
+      const badge = m.name ? `<span class="badge">${m.trusted ? "Trusted" : "Not trusted"}</span>` : "";
+      html += `<div class="section">
+        <div class="netname">${name}${badge}</div>
+        <div class="kv">
+          <span>Security</span><b>${m.security}</b>
+          <span>Router</span><b class="mono">${m.router}</b>
+          <span>VPN</span><b>${st.vpn ? "On (all traffic)" : "Off"}</b>
+          <span>Internet</span><b>${m.internet}</b>
+        </div></div>`;
+    }
+    if (m.alerts.length) {
+      html += `<div class="section" aria-label="Alerts">` + m.alerts.map(a => `
+        <div class="alert">
+          <span class="${sevClass[a.sev]}">${icon[a.sev === "info" ? "info" : a.sev]}</span>
+          <div><h2>${a.title} <span class="sr">— ${a.sev}</span></h2><p>${a.text}</p>
+            <div class="row">${a.action ? `<button class="btn ${a.sev === "danger" ? "primary" : ""}">${a.action}</button>` : ""}
+              ${a.second ? `<button class="btn">${a.second}</button>` : ""}
+              <button class="linkbtn" data-act="details">Details ›</button></div></div>
+        </div>`).join("") + `</div>`;
+    }
+    if (m.name) {
+      const blocked = m.status === "danger";
+      html += `<div class="section">
+        <div class="toggle-row"><span id="trustLbl">Trust this network</span>
+          <button class="switch" role="switch" aria-labelledby="trustLbl" aria-checked="${m.trusted}" ${blocked ? "disabled aria-describedby=\"trustHelp\"" : ""} data-act="trust"></button></div>
+        ${blocked ? `<div class="help" id="trustHelp">Unavailable while this network looks dangerous.</div>` : `<div class="help">Trusted networks don't warn about being open.</div>`}
+      </div>`;
+    }
+    html += `<div class="section footer">
+        <button class="btn" data-act="dash">Dashboard…</button><button class="btn">Settings…</button><button class="btn">Quit</button>
+      </div>`;
+    document.getElementById("popover").innerHTML = html;
+    const mb = document.getElementById("mbIcon");
+    mb.innerHTML = icon[s];
+    mb.setAttribute("aria-label", `WifiShield, ${statusName[s]}`);
+  }
+
+  // ---------- dashboard ----------
+  function checks(m) {
+    const pass = (t, w) => ({ i: "safe", t, w, c: "s-safe", r: "Passed" });
+    const warn = (t, w, sev) => ({ i: sev, t, w, c: sevClass[sev], r: sev === "danger" ? "Failed" : "Warning" });
+    const na = (t, w) => ({ i: "na", t, w, c: "s-muted", r: "Not available" });
+    if (st.state === "off") return [];
+    const list = [];
+    const open = m.alerts.find(a => a.kind === "openNetwork");
+    list.push(open ? warn("Encryption", "No password: traffic is visible to people nearby.", open.sev === "info" ? "info" : "caution") : pass("Encryption", `${m.security}.`));
+    const twin = m.alerts.find(a => a.kind === "evilTwinSuspected");
+    list.push(st.state === "limited" ? na("Fake network check", "Needs Location access to read network names.")
+      : twin ? warn("Fake network check", "Router and DNS differ from what this network used before.", twin.sev)
+      : pass("Fake network check", "Same router as on previous visits."));
+    list.push(st.state === "checking" ? na("Login page (captive portal)", "Checking…") : pass("Login page (captive portal)", "No login page; internet is reachable."));
+    list.push(st.state === "checking" ? na("DNS redirection", "Checking…") : pass("DNS redirection", "Unknown names are not redirected."));
+    list.push(na("Router impersonation (ARP)", "Needs the optional helper (coming in a later version)."));
+    return list;
+  }
+  function renderDashboard(m) {
+    const nav = [["network", "This Network", icon.wifi], ["alerts", "Alerts", icon.bell], ["networks", "Networks", icon.list]];
+    let main = "";
+    if (st.page === "network") {
+      if (st.state === "off") main = `<h2>This Network</h2><div class="empty">Not connected to Wi-Fi.<br><button class="btn" style="margin-top:10px">Open Wi-Fi Settings</button></div>`;
+      else main = `<h2>${m.name || "Name hidden"}</h2>
+        <div class="meta"><span class="${sevClass[m.status]}">●</span> ${verdicts[m.status]}</div>
+        <div class="split">
+          <div class="checks"><p class="label">Checks</p>${checks(m).map(c => `<div class="check"><span class="${c.c}">${icon[c.i]}</span><div><b>${c.t}</b> <span class="res">· ${c.r}</span><div class="why">${c.w}</div></div></div>`).join("")}</div>
+          <div class="checks"><p class="label">Details</p><table class="table" style="margin-top:0"><tbody>
+            <tr><td class="meta">Security</td><td>${m.security}</td></tr>
+            <tr><td class="meta">Access point</td><td class="mono">${m.ap || "Hidden (needs Location)"}</td></tr>
+            <tr><td class="meta">Router</td><td class="mono">${m.router}</td></tr>
+            <tr><td class="meta">Subnet</td><td class="mono">${m.subnet}</td></tr>
+            <tr><td class="meta">DNS</td><td class="mono">${m.dns}</td></tr>
+            <tr><td class="meta">VPN</td><td>${st.vpn ? "On — all traffic (utun4)" : "Off"}</td></tr>
+          </tbody></table></div>
+        </div>`;
+    } else if (st.page === "alerts") {
+      const rows = [
+        ["Today 14:02", "danger", "Possible fake Wi-Fi", "“HomeNet”: router 10.0.0.1 instead of 192.168.1.1"],
+        ["Today 09:15", "caution", "Open network", "“Café Free WiFi”: no password"],
+        ["Fri 18:40", "caution", "Open network", "“Airport Free WiFi”: no password"],
+      ];
+      main = `<h2>Alerts</h2><div class="meta">Last 30 days · stored only on this Mac</div>
+        <table class="table"><thead><tr><th scope="col">Time</th><th scope="col">Alert</th><th scope="col">Evidence</th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td class="meta">${r[0]}</td><td><span class="${sevClass[r[1]]}">${r[1] === "danger" ? "✕" : "!"}</span> <b>${r[2]}</b> <span class="meta">(${r[1]})</span></td><td>${r[3]}</td></tr>`).join("")}
+        </tbody></table>`;
+    } else {
+      main = `<h2>Networks</h2><div class="meta">Learned from networks you joined. Forgetting a network also forgets its router.</div>
+        <table class="table"><thead><tr><th scope="col">Name</th><th scope="col">Trusted</th><th scope="col">Last seen</th><th scope="col">Access points</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
+          <tr><td><b>HomeNet</b></td><td>Yes</td><td>Now</td><td>3</td><td><button class="linkbtn">Relearn router</button> · <button class="linkbtn">Forget</button></td></tr>
+          <tr><td><b>Office-5G</b></td><td>Yes</td><td>Fri</td><td>12</td><td><button class="linkbtn">Relearn router</button> · <button class="linkbtn">Forget</button></td></tr>
+          <tr><td><b>Café Free WiFi</b></td><td>No</td><td>Today</td><td>1</td><td><button class="linkbtn">Relearn router</button> · <button class="linkbtn">Forget</button></td></tr>
+        </tbody></table>`;
+    }
+    return `<div class="window fade"><div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="t">WifiShield</div></div>
+      <div class="dash"><nav class="side" aria-label="Sections">${nav.map(([k, t, ic]) => `<button data-page="${k}" ${st.page === k ? 'aria-current="page"' : ""}>${ic}${t}</button>`).join("")}</nav>
+      <div class="main">${main}</div></div></div>`;
+  }
+
+  // ---------- onboarding ----------
+  const steps = [
+    { h: "Know when a Wi-Fi network isn't safe", p: ["WifiShield quietly checks the Wi-Fi you join and warns you about fake networks, open networks and redirected traffic."],
+      promise: "Everything runs on this Mac. WifiShield never sends your network data anywhere and never changes your VPN.", primary: "Continue" },
+    { h: "Allow Location to read network names", p: ["macOS hides Wi-Fi network names unless an app has Location access.", "WifiShield uses it only to read network names. Your location is never stored."],
+      primary: "Allow Location…", skip: "Not now" },
+    { h: "Only important alerts", p: ["WifiShield notifies you only when a network looks dangerous. Safe networks stay silent."], primary: "Allow Notifications…", skip: "Not now" },
+    { h: "You're set", p: ["WifiShield lives in the menu bar. Click the shield to see how your current network looks."], primary: "Done", login: true },
+  ];
+  function renderOnboarding() {
+    const s = steps[st.step];
+    return `<div class="window fade" style="max-width:560px"><div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="t">Welcome to WifiShield</div></div>
+      <div class="onb"><div class="dots" aria-label="Step ${st.step + 1} of ${steps.length}">${steps.map((_, i) => `<i class="${i <= st.step ? "on" : ""}"></i>`).join("")}</div>
+      <div><h2>${s.h}</h2>${s.p.map(t => `<p>${t}</p>`).join("")}${s.promise ? `<div class="promise">${s.promise}</div>` : ""}
+        ${s.login ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" checked> Launch WifiShield at login</label>` : ""}</div>
+      <div class="actions"><button class="btn" data-onb="back" ${st.step === 0 ? "disabled" : ""}>Back</button>
+        <div class="row">${s.skip ? `<button class="btn" data-onb="next">${s.skip}</button>` : ""}<button class="btn primary" data-onb="next">${s.primary}</button></div></div>
+      </div></div>`;
+  }
+
+  // ---------- notification ----------
+  function renderNotification() {
+    return `<div class="fade" style="display:grid;gap:16px">
+      <div class="notif" role="img" aria-label="Notification sample">
+        <div class="appicon s-danger">${icon.danger}</div>
+        <div><h3>Possible fake Wi-Fi: “HomeNet”</h3><p>This “HomeNet” uses a different router than usual. Don't enter passwords.</p></div>
+        <div class="acts"><button class="btn">Open Wi-Fi Settings</button><button class="btn">It's my new router</button></div>
+      </div>
+      <p class="note">Only <b>danger</b> alerts notify, at most once per network and alert type every 30 minutes. With a full-tunnel VPN on, this alert drops to caution and no notification is sent.</p>
+    </div>`;
+  }
+
+  // ---------- render + events ----------
+  function render() {
+    document.documentElement.dataset.theme = st.dark ? "dark" : "light";
+    document.getElementById("tState").value = st.state;
+    document.getElementById("tVpn").checked = st.vpn;
+    document.getElementById("tDark").checked = st.dark;
+    const m = model();
+    renderPopover(m);
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === st.tab)));
+    document.getElementById("panel").innerHTML =
+      st.tab === "dashboard" ? renderDashboard(m) : st.tab === "onboarding" ? renderOnboarding() : renderNotification();
+    save();
+  }
+
+  document.getElementById("tState").addEventListener("change", e => { st.state = e.target.value; render(); });
+  document.getElementById("tVpn").addEventListener("change", e => { st.vpn = e.target.checked; render(); });
+  document.getElementById("tDark").addEventListener("change", e => { st.dark = e.target.checked; render(); });
+  document.getElementById("tabs").addEventListener("click", e => { const t = e.target.closest("[data-tab]"); if (t) { st.tab = t.dataset.tab; render(); } });
+  document.addEventListener("click", e => {
+    const a = e.target.closest("[data-act],[data-page],[data-onb]");
+    if (!a || a.disabled) return;
+    if (a.dataset.page) { st.page = a.dataset.page; }
+    else if (a.dataset.onb === "next") { st.step = Math.min(st.step + 1, steps.length - 1); }
+    else if (a.dataset.onb === "back") { st.step = Math.max(st.step - 1, 0); }
+    else if (a.dataset.act === "trust") { st.trusted[st.state] = !(model().trusted); }
+    else if (a.dataset.act === "dash" || a.dataset.act === "details") { st.tab = "dashboard"; st.page = a.dataset.act === "details" ? "network" : st.page; }
+    else if (a.dataset.act === "fix") { st.tab = "onboarding"; st.step = 1; }
+    else return;
+    render();
+  });
+  // Screen-reader-only helper class.
+  const sr = document.createElement("style");
+  sr.textContent = ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}";
+  document.head.appendChild(sr);
+  render();
+})();
+</script>
+</body>
+</html>
