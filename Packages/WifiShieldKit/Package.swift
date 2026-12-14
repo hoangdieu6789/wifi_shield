@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "WSCore", targets: ["WSCore"]),
         .library(name: "WSProbes", targets: ["WSProbes"]),
         .library(name: "WSMacOS", targets: ["WSMacOS"]),
+        .library(name: "WSAppCore", targets: ["WSAppCore"]),
         .executable(name: "wifishield", targets: ["WifiShieldCLI"]),
     ],
     targets: [
@@ -17,10 +18,13 @@ let package = Package(
         .target(name: "WSProbes", dependencies: ["WSCore"]),
         // macOS sensors: CoreWLAN + SystemConfiguration. Read-only.
         .target(name: "WSMacOS", dependencies: ["WSCore"]),
+        // App logic without UI: copy, menu model, monitor orchestration, persistence.
+        .target(name: "WSAppCore", dependencies: ["WSCore"]),
         // Developer CLI: one detection pass on this Mac, printed as text.
         .executableTarget(name: "WifiShieldCLI", dependencies: ["WSCore", "WSProbes", "WSMacOS"]),
         .testTarget(name: "WSCoreTests", dependencies: ["WSCore"]),
         .testTarget(name: "WSProbesTests", dependencies: ["WSProbes"]),
         .testTarget(name: "WSMacOSTests", dependencies: ["WSMacOS"]),
+        .testTarget(name: "WSAppCoreTests", dependencies: ["WSAppCore"]),
     ]
 )
