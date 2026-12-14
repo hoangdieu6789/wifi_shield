@@ -2,13 +2,20 @@ import SwiftUI
 import WSAppCore
 import WSCore
 
-/// Dashboard window (docs/ui-design.md §3.4): This Network + Networks.
+/// Dashboard window (docs/ui-design.md §3.4): This Network, Alerts, Networks.
 struct DashboardView: View {
     enum Section: String, CaseIterable, Identifiable {
         case network = "This Network"
+        case alerts = "Alerts"
         case networks = "Networks"
         var id: String { rawValue }
-        var symbol: String { self == .network ? "wifi" : "list.bullet" }
+        var symbol: String {
+            switch self {
+            case .network: "wifi"
+            case .alerts: "bell"
+            case .networks: "list.bullet"
+            }
+        }
     }
 
     @State private var section: Section? = .network
@@ -22,10 +29,48 @@ struct DashboardView: View {
         } detail: {
             switch section ?? .network {
             case .network: ThisNetworkView()
+            case .alerts: AlertHistoryView()
             case .networks: NetworksView()
             }
         }
         .frame(minWidth: 720, minHeight: 480)
+    }
+}
+
+private struct AlertHistoryView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let entries = app.monitor.history
+        Group {
+            if entries.isEmpty {
+                ContentUnavailableView("No Alerts", systemImage: "checkmark.shield",
+                                       description: Text("Warnings from the last 30 days will appear here."))
+            } else {
+                List(entries) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Label {
+                                Text(entry.title).font(.body.weight(.semibold))
+                            } icon: {
+                                Image(systemName: entry.severity == .danger ? "xmark.shield.fill" : "exclamationmark.shield")
+                                    .foregroundStyle(color(for: entry.severity))
+                            }
+                            Spacer()
+                            Text(entry.date, format: .dateTime.day().month().hour().minute())
+                                .foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        ForEach(entry.evidence, id: \.self) { line in
+                            Text(line).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .navigationTitle("Alerts")
+        .navigationSubtitle("Last 30 days · stored only on this Mac")
     }
 }
 

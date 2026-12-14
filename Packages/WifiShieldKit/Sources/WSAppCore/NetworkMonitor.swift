@@ -64,12 +64,17 @@ public final class NetworkMonitor {
     private let probes: ProbeRunning
     private let notifier: AlertNotifying
     private let storage: TrustPersisting
+    private let historyStore: any ValueStoring<AlertLog>
+    private let muteStore: any ValueStoring<MuteList>
     private let clock: @Sendable () -> Date
 
     private var engine: DetectionEngine
     private var throttler = NotificationThrottler()
     private var captive = CaptivePortalStateMachine()
-    private var mutedKinds: [String: Set<FindingKind>] = [:]
+    private var mutes: MuteList
+    private var log: AlertLog
+    /// Alert kinds already logged for the current network (logged again only after they clear).
+    private var loggedKinds: Set<FindingKind> = []
 
     private var networkKey: String?
     private var lastReading: SensorReading?
@@ -77,13 +82,29 @@ public final class NetworkMonitor {
     private var lastCanary: DNSCanaryResult?
 
     public init(sensor: NetworkSensor, probes: ProbeRunning, notifier: AlertNotifying, storage: TrustPersisting,
+                history: any ValueStoring<AlertLog> = InMemoryStore(AlertLog()),
+                mutes: any ValueStoring<MuteList> = InMemoryStore(MuteList()),
                 clock: @escaping @Sendable () -> Date = { Date() }) {
         self.sensor = sensor
         self.probes = probes
         self.notifier = notifier
         self.storage = storage
+        self.historyStore = history
+        self.muteStore = mutes
         self.clock = clock
         self.engine = DetectionEngine(trust: storage.load())
+        self.mutes = mutes.load()
+        var log = history.load()
+        log.prune(now: clock())
+        self.log = log
+    }
+
+    /// Local alert history, newest first (Dashboard → Alerts).
+    public var history: [AlertLogEntry] { log.entries }
+
+    public func clearHistory() {
+        log = AlertLog(maxEntries: log.maxEntries)
+        try? historyStore.save(log)
     }
 
     public func refresh() async {
@@ -94,6 +115,7 @@ public final class NetworkMonitor {
             networkKey = nil
             previousSnapshot = nil
             lastReading = nil
+            loggedKinds = []
             return
         }
 
@@ -103,6 +125,7 @@ public final class NetworkMonitor {
             networkKey = key
             previousSnapshot = nil
             lastCanary = nil
+            loggedKinds = []
             captive = CaptivePortalStateMachine()
             captive.handle(.joinedNetwork)
         }
@@ -117,6 +140,7 @@ public final class NetworkMonitor {
         let alerts = evaluate(reading, previous: previousSnapshot)
         previousSnapshot = reading.snapshot
         state = makeState(reading, phase: .ready, alerts: alerts)
+        record(alerts, ssid: reading.snapshot.connected?.ssid)
         await notify(alerts, ssid: reading.snapshot.connected?.ssid)
     }
 
@@ -157,7 +181,8 @@ public final class NetworkMonitor {
     /// "Don't Warn Me on This Network" for one kind of alert.
     public func mute(_ kind: FindingKind) async {
         let ssid = lastReading?.snapshot.connected?.ssid ?? Self.hiddenName
-        mutedKinds[ssid, default: []].insert(kind)
+        mutes.mute(kind, ssid: ssid)
+        try? muteStore.save(mutes)
         throttler.mute(kind, ssid: ssid)
         reassess()
     }
@@ -190,9 +215,21 @@ public final class NetworkMonitor {
             }
             alerts = scratch.process(scratchInput)
         }
-        let muted = mutedKinds[reading.snapshot.connected?.ssid ?? Self.hiddenName] ?? []
-        alerts.removeAll { muted.contains($0.kind) }
+        let ssid = reading.snapshot.connected?.ssid ?? Self.hiddenName
+        alerts.removeAll { mutes.isMuted($0.kind, ssid: ssid) }
         return alerts
+    }
+
+    /// Logs alerts (caution and above) when they first appear on the current network.
+    private func record(_ alerts: [Alert], ssid: String?) {
+        let active = alerts.filter { $0.severity >= .caution }
+        let new = active.filter { !loggedKinds.contains($0.kind) }
+        loggedKinds = Set(active.map(\.kind))
+        guard !new.isEmpty else { return }
+        let now = clock()
+        for alert in new { log.record(alert, ssid: ssid, at: now) }
+        log.prune(now: now)
+        try? historyStore.save(log)
     }
 
     private func notify(_ alerts: [Alert], ssid: String?) async {

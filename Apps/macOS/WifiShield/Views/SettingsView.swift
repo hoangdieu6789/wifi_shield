@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @State private var confirmForgetAll = false
+    @State private var confirmClearHistory = false
 
     var body: some View {
         @Bindable var app = app
@@ -15,7 +16,8 @@ struct SettingsView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("Privacy") {
-                Text("All data stays on this Mac. WifiShield never changes your Wi-Fi or VPN settings.")
+                Text("All data stays on this Mac. Alert history is kept for 30 days. WifiShield never changes your Wi-Fi or VPN settings.")
+                Button("Clear Alert History…") { confirmClearHistory = true }
                 Button("Forget All Networks…") { confirmForgetAll = true }
             }
         }
@@ -27,6 +29,11 @@ struct SettingsView: View {
             }
         } message: {
             Text("WifiShield will learn networks again as you join them.")
+        }
+        .confirmationDialog("Clear alert history?", isPresented: $confirmClearHistory) {
+            Button("Clear Alert History", role: .destructive) { app.monitor.clearHistory() }
+        } message: {
+            Text("Past alerts will be removed from this Mac.")
         }
     }
 }

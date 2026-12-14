@@ -26,7 +26,9 @@ final class AppModel {
     var menu: MenuModel { MenuModel.make(monitor.state, now: Date()) }
 
     init() {
-        monitor = NetworkMonitor(sensor: MacNetworkSensor(), probes: LiveProbes(), notifier: notifier, storage: trustFile)
+        monitor = NetworkMonitor(sensor: MacNetworkSensor(), probes: LiveProbes(), notifier: notifier, storage: trustFile,
+                                 history: PrivateJSONFile.standard("alerts.json", empty: AlertLog()),
+                                 mutes: PrivateJSONFile.standard("mutes.json", empty: MuteList()))
         monitor.probesEnabled = UserDefaults.standard.object(forKey: Keys.probes) as? Bool ?? true
     }
 
