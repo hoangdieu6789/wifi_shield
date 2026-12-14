@@ -1,37 +1,21 @@
 import Foundation
 import WSCore
 
-/// Persists `TrustStore` as JSON. Owner-only permissions; never throws on load.
+/// Persists `TrustStore` as owner-only JSON (see `PrivateJSONFile`).
 public struct TrustStoreFile: Sendable {
-    public let url: URL
+    private let file: PrivateJSONFile<TrustStore>
+    public var url: URL { file.url }
 
     public init(url: URL) {
-        self.url = url
+        file = PrivateJSONFile(url: url, empty: TrustStore())
     }
 
     /// `~/Library/Application Support/WifiShield/trust.json` (inside the container when sandboxed).
     public static func standard() -> TrustStoreFile {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return TrustStoreFile(url: base.appendingPathComponent("WifiShield/trust.json"))
+        TrustStoreFile(url: PrivateJSONFile.standard("trust.json", empty: TrustStore()).url)
     }
 
-    public func load() -> TrustStore {
-        guard let data = try? Data(contentsOf: url) else { return TrustStore() }
-        if let store = try? JSONDecoder().decode(TrustStore.self, from: data) { return store }
-        // Keep the unreadable file for inspection instead of silently overwriting it later.
-        let aside = URL(fileURLWithPath: url.path + ".corrupt")
-        try? FileManager.default.removeItem(at: aside)
-        try? FileManager.default.moveItem(at: url, to: aside)
-        return TrustStore()
-    }
+    public func load() -> TrustStore { file.load() }
 
-    public func save(_ store: TrustStore) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-                               attributes: [.posixPermissions: 0o700])
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(store).write(to: url, options: [.atomic])
-        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-    }
+    public func save(_ store: TrustStore) throws { try file.save(store) }
 }
