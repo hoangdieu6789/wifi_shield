@@ -51,6 +51,13 @@ import Testing
         #expect(detector.evaluate(snapshot, known: known).isEmpty)
     }
 
+    /// Same router written differently ("0:1b:…" from `arp` vs "00:1B:…") is not a mismatch.
+    @Test func gatewayMACFormattingIsNotAMismatch() {
+        let known = NetworkFingerprint.fixture(gatewayMAC: "0:1b:2c:3d:4e:5f")
+        let snapshot = NetworkSnapshot.fixture(bssid: "de:ad:be:ef:00:01", gatewayMAC: "00:1B:2C:3D:4E:5F", dnsServers: ["10.0.0.53"])
+        #expect(detector.evaluate(snapshot, known: known).isEmpty)
+    }
+
     @Test func dnsServerOrderDoesNotMatter() {
         let known = NetworkFingerprint.fixture(dnsServers: ["8.8.8.8", "8.8.4.4"])
         let snapshot = NetworkSnapshot.fixture(bssid: "aa:bb:cc:00:00:02", gatewayIP: "10.0.0.1", dnsServers: ["8.8.4.4", "8.8.8.8"])

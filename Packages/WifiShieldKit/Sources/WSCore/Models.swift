@@ -46,19 +46,23 @@ public struct NetworkSnapshot: Sendable, Equatable {
     public var dnsServers: [String]
     /// Networks from the OS scan cache (never from an active scan we trigger).
     public var nearby: [ScannedNetwork]
+    /// LAN neighbor table, IP → MAC. Empty when not readable (needs root on macOS, never on iOS).
+    public var neighbors: [String: String]
 
     public init(
         connected: ConnectedNetwork?,
         gateway: GatewayInfo? = nil,
         subnet: String? = nil,
         dnsServers: [String] = [],
-        nearby: [ScannedNetwork] = []
+        nearby: [ScannedNetwork] = [],
+        neighbors: [String: String] = [:]
     ) {
         self.connected = connected
         self.gateway = gateway
         self.subnet = subnet
         self.dnsServers = dnsServers
         self.nearby = nearby
+        self.neighbors = neighbors
     }
 }
 
@@ -80,6 +84,8 @@ public enum FindingKind: String, Sendable, Codable {
     case weakEncryption
     case evilTwinSuspected
     case securityDowngrade
+    case gatewayMACChanged
+    case arpSpoofSuspected
 }
 
 public enum FingerprintField: String, Sendable, Codable {

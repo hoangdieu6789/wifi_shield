@@ -19,7 +19,7 @@ public struct EvilTwinDetector: Sendable {
             evidence.append(.changed(field: field, expected: expected, observed: observed))
         }
         compare(.gatewayIP, known.gatewayIP, snapshot.gateway?.ip)
-        compare(.gatewayMAC, known.gatewayMAC, snapshot.gateway?.mac)
+        compare(.gatewayMAC, known.gatewayMAC.flatMap(MACAddress.normalize), snapshot.gateway?.mac.flatMap(MACAddress.normalize))
         compare(.subnet, known.subnet, snapshot.subnet)
         if !known.dnsServers.isEmpty, !snapshot.dnsServers.isEmpty, known.dnsServers != Set(snapshot.dnsServers) {
             evidence.append(.changed(
