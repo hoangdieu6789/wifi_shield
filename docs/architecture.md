@@ -329,9 +329,14 @@ firewall/sharing state reads. Measure CPU/energy with Instruments. Output: go/no
 | Full CLI pass (snapshot + captive probe + DNS canary) | ~0.55 s wall time | Fine for on-change execution |
 | Swift Testing with CLT only | Works, but the TestingMacros plugin is found intermittently | `scripts/test.sh` passes `-plugin-path` explicitly |
 
-Still to verify: Location-permission flow inside a real `.app` bundle (needs a bundle + usage
-string), sandbox behaviour of CoreWLAN/SCDynamicStore, Local Network prompt, ATS exception
-for `http://captive.apple.com` in the app target.
+Verified later with the app bundle (ad-hoc signed Debug build, macOS 27.2): after the user
+grants Location in onboarding, CoreWLAN returns the SSID/BSSID and the app learns the network
+(`trust.json`, mode 0600). Log noise seen on launch is harmless: AppIntents/`linkd.autoShortcut`
+4097 errors (the app has no App Intents) and an `_NSGlassEffectWindow makeKeyWindow` warning
+from the system menu window.
+
+Still to verify: sandbox behaviour of CoreWLAN/SCDynamicStore, Local Network prompt, the System
+Settings URL for the VPN pane, hardened runtime on Developer ID builds.
 
 ## 8. Implementation status
 
