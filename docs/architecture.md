@@ -113,9 +113,9 @@ wake from sleep. Fallback timer: ARP check every 60 s on untrusted networks only
 
 | Capability                                   | Mac App Store (Sandbox)                 | Developer ID + notarized DMG      |
 |----------------------------------------------|-----------------------------------------|-----------------------------------|
-| CoreWLAN current network + cached scan       | Yes (needs Location permission for SSID/BSSID) [verify] | Yes (same Location requirement) |
+| CoreWLAN current network + cached scan       | Yes (needs Location permission for SSID/BSSID) | Yes (same Location requirement; confirmed §7) |
 | NWPathMonitor / SCDynamicStore (read)        | Yes                                     | Yes                               |
-| ARP/neighbor table via sysctl (read)         | Likely [verify]                         | Yes                               |
+| ARP/neighbor table (MACs)                    | **No** (masked without root, see §7)    | Only via privileged helper        |
 | Gateway, DNS servers, VPN interface state    | Yes                                     | Yes                               |
 | Captive / DNS / TLS probes                   | Yes (`network.client`)                  | Yes                               |
 | Read firewall state, sharing services        | Limited (no `socketfilterfw`, no `launchctl`) | Yes                         |
@@ -160,7 +160,8 @@ NetworkFingerprint {
 }
 ```
 
-**Gateway MAC is the strongest anchor.** In a mesh or enterprise network, the user roams
+**Gateway MAC is the strongest anchor** (but needs root on current macOS, see §7; without it we
+rely on gateway IP + subnet + DNS). In a mesh or enterprise network, the user roams
 between many BSSIDs, but they all bridge to the same router, so gateway IP + gateway MAC +
 subnet stay stable. An Evil Twin almost always has its own router (different gateway MAC
 and usually a different subnet or DNS). So:
@@ -178,7 +179,7 @@ and usually a different subnet or DNS). So:
 | **Evil Twin (weak signals)** | New BSSID with different OUI vendor than all known BSSIDs; sudden much stronger twin | Score only, never alert alone (mesh kits use locally administered/virtual MACs and mixed vendors) |
 | **Gateway change** | Gateway MAC changes while SSID+BSSID+IP stay the same | Debounce; ignore during DHCP renew window; one re-check before alert |
 | **ARP spoof** | Gateway IP's MAC changes mid-session, or gateway MAC also maps to another LAN IP | Ignore proxy-ARP networks (many IPs → one MAC from the start of the session, common in hotels with client isolation); only flag *changes* |
-| **DNS hijack** | NXDOMAIN canary: resolve a random label under a domain that must not exist; an answer means rewriting. Also DNS servers changing mid-session | Suppressed while captive state is `portal`; flag only after `online` |
+| **DNS hijack** | NXDOMAIN canary: resolve a random name with a random TLD (not `.invalid`, which the local resolver may answer itself); an answer means rewriting. Also DNS servers changing mid-session | Suppressed while captive state is `portal`; flag only after `online` |
 | **TLS interception / SSL strip** | Probe: HTTPS to a few large, stable sites; check the chain ends in a system-trusted root and the leaf's issuer is expected. HTTP→HTTPS redirect check on one well-known HSTS domain | Corporate TLS inspection (MDM-installed roots, e.g. Zscaler) is legit: if the root is from a configuration profile, show "corporate inspection" info, not danger |
 | **Local exposure** | Sharing services on (File/Screen Sharing, Remote Login, Remote Management, Media Sharing), firewall off / stealth off, listening sockets reachable on the Wi-Fi IP (self-probe of common ports) | Only warn on untrusted networks; on trusted, show as info in dashboard |
 | **Inbound LAN scan** (helper, v0.3) | BPF sees SYNs from one LAN host to many local ports, or ARP sweeps | Thresholds per minute; ignore gateway and mDNS/SSDP |
@@ -250,7 +251,7 @@ JOINED ──► PROBING ──► ONLINE         (captive check returns expecte
 | Nearby networks scan | Yes (scan cache) | Yes | **No** (`NEHotspotHelper` needs a special entitlement Apple rarely grants) |
 | Security-downgrade Evil Twin | Yes | Yes | **No** (needs scan) |
 | Gateway IP | Yes | Yes | Yes (NWPath gateways) [verify] |
-| Gateway MAC / ARP table | Yes | Likely [verify] | **No** (ARP access blocked; MACs masked) |
+| Gateway MAC / ARP table | Helper only (root) | **No** | **No** (ARP access blocked; MACs masked) |
 | ARP spoof / gateway-MAC Evil Twin | Yes | Likely | **No** — fallback: gateway IP + subnet + DNS fingerprint |
 | DNS hijack (NXDOMAIN canary) | Yes | Yes | Yes |
 | Captive portal state | Yes | Yes | Yes (own probe) |
@@ -311,3 +312,38 @@ firewall/sharing state reads. Measure CPU/energy with Instruments. Output: go/no
 - Cloud threat intelligence or any upload of network metadata.
 - Blocking or auto-disconnecting networks (we advise; the user acts). Possible later as an
   explicit opt-in "disconnect on danger" using CoreWLAN `disassociate()`.
+
+---
+
+## 7. M0 spike results (macOS 27.2, Apple Silicon, Command Line Tools only)
+
+| Item | Result | Consequence |
+|---|---|---|
+| CoreWLAN without Location permission | SSID/BSSID nil for the current network and all 42 scan-cache entries; security, RSSI, channel readable | Onboarding must request Location; without it only "open network" works (on a placeholder identity) |
+| `cachedScanResults()` | Populated by the OS without us scanning | Passive Evil-Twin downgrade detection is feasible |
+| ARP / NDP tables (sysctl `NET_RT_FLAGS`, `arp -an`, `ndp -an`) | **Empty / MAC masked (`2:0:0:0:0:0`) for unprivileged processes**, even right after pinging the gateway | Gateway MAC is optional in the model; ARP spoof detection requires the root helper (v0.3). Fingerprints use gateway IP + subnet + DNS until then |
+| `/dev/bpf*` | `crw------- root` | BPF needs the helper, as planned |
+| `utun0…utun8` | Present with no VPN running | Confirms VPN detection must use PrimaryInterface + network services, not interface names |
+| SCDynamicStore | `PrimaryInterface`, `Router`, `ServerAddresses`, interface `Addresses`/`SubnetMasks` readable | Gateway, subnet, DNS and VPN state work without privileges |
+| Random-TLD canary | Real NXDOMAIN from the network resolver in ~38 ms | DNS-hijack canary is cheap |
+| Full CLI pass (snapshot + captive probe + DNS canary) | ~0.55 s wall time | Fine for on-change execution |
+| Swift Testing with CLT only | Works, but the TestingMacros plugin is found intermittently | `scripts/test.sh` passes `-plugin-path` explicitly |
+
+Still to verify: Location-permission flow inside a real `.app` bundle (needs a bundle + usage
+string), sandbox behaviour of CoreWLAN/SCDynamicStore, Local Network prompt, ATS exception
+for `http://captive.apple.com` in the app target.
+
+## 8. Implementation status
+
+`Packages/WifiShieldKit` (Swift 6, tests with Swift Testing, TDD):
+
+- `WSCore` (pure): models, `OpenNetworkDetector`, `SecurityDowngradeDetector`, `EvilTwinDetector`,
+  `GatewayChangeDetector` (ARP spoof), `DNSHijackDetector` + `DNSCanary`, `CaptivePortalStateMachine`,
+  `VPNStateClassifier`, `AlertPolicy`, `NotificationThrottler`, `TrustStore`, `DetectionEngine`,
+  `MACAddress`, `Subnet`.
+- `WSProbes`: `CaptiveProbe`, `DNSCanaryProbe` (thin I/O, tested classifiers).
+- `WSMacOS`: `SecurityMapping`, `DynamicStoreParser` (tested), `MacSnapshotProvider` (live, read-only).
+- `wifishield` CLI: one detection pass on the current Mac.
+
+The module split differs slightly from §1.1: models/detection/trust/policy live in one pure
+`WSCore` target for now; split later if it grows.
