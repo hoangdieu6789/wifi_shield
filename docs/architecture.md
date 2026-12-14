@@ -327,6 +327,7 @@ firewall/sharing state reads. Measure CPU/energy with Instruments. Output: go/no
 | SCDynamicStore | `PrimaryInterface`, `Router`, `ServerAddresses`, interface `Addresses`/`SubnetMasks` readable | Gateway, subnet, DNS and VPN state work without privileges |
 | Random-TLD canary | Real NXDOMAIN from the network resolver in ~38 ms | DNS-hijack canary is cheap |
 | Full CLI pass (snapshot + captive probe + DNS canary) | ~0.55 s wall time | Fine for on-change execution |
+| Menu bar app at rest (Debug build, `top` every 10 s for 2 min) | 0.0 % CPU, 0 idle wakeups, power 0.0, 18 MB footprint; 0.15 s total CPU over 2 min 14 s including launch and the first full check | Meets "zero impact" at rest; still to measure: a Release build under repeated network changes, with Instruments Energy Log |
 | Swift Testing with CLT only | Works, but the TestingMacros plugin is found intermittently | `scripts/test.sh` passes `-plugin-path` explicitly |
 
 Verified later with the app bundle (ad-hoc signed Debug build, macOS 27.2): after the user
